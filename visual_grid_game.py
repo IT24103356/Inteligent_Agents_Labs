@@ -1,7 +1,8 @@
 # visual_grid_game.py
 import random
 import tkinter as tk
-
+from agent import SimpleReflexAgent
+from agent import ModelBasedAgent
 
 class VisualGridHuntGame:
     """A flexible Pacman-style grid environment with support for configurable opponents and larger scales."""
@@ -38,7 +39,6 @@ class VisualGridHuntGame:
         self.score = 0
         self.steps = 0
         self.collision = False
-
         self.toxic_traps = set()
         while len(self.toxic_traps) < 3:
             tx = random.randint(0, self.width - 1)
@@ -47,17 +47,30 @@ class VisualGridHuntGame:
             if pos_tuple != (0, 0) and pos_tuple not in self.walls and pos_tuple not in self.food_positions:
                 self.toxic_traps.add(pos_tuple)
 
-
     def get_percept(self) -> dict:
+        ax, ay = self.agent_pos
+
+        def is_blocked(x, y):
+            return not (0 <= x < self.width and 0 <= y < self.height) or (x, y) in self.walls
+        
         return {
-            'agent_pos': list(self.agent_pos),
-            'opponent_positions': [list(op) for op in self.opponents],
-            'smells_food': tuple(self.agent_pos) in self.food_positions,
-            'smells_toxin': tuple(self.agent_pos) in self.toxic_traps,
-            'hit_wall': tuple(self.agent_pos) in self.walls,
+            'wall_up': is_blocked(ax, ay + 1),
+            'wall_down': is_blocked(ax, ay - 1),
+            'wall_left': is_blocked(ax - 1, ay),
+            'wall_right': is_blocked(ax + 1, ay),
+            'toxin_up': (ax, ay + 1) and (ax, ay + 1) in self.toxic_traps,
+            'toxin_down': (ax, ay - 1) and (ax, ay - 1) in self.toxic_traps,
+            'toxin_left': (ax - 1, ay) and (ax - 1, ay) in self.toxic_traps,
+            'toxin_right': (ax + 1, ay) and (ax + 1, ay) in self.toxic_traps,
+            'opponent_up': [ax,ay +1] in self.opponents,
+            'opponent_down': [ax,ay -1] in self.opponents,
+            'opponent_left': [ax - 1, ay] in self.opponents,
+            'opponent_right': [ax + 1, ay] in self.opponents,
+            'food_here': (ax, ay) in self.food_positions,
             'collision': self.collision,
-            'score': self.score,
-            'remaining_food': len(self.food_positions)
+            'food_remaining': len(self.food_positions) > 0,
+            'opponent_nearby': any(abs(op[0]-ax) + abs(op[1]-ay) <= 1 for op in self.opponents),
+            
         }
 
     def execute_action(self, action: str):
@@ -85,7 +98,8 @@ class VisualGridHuntGame:
 
         if tuple_pos in self.toxic_traps:
             self.score -= 15
-            self.collision = False
+            self.toxic_traps.remove(tuple_pos)
+            
 
         for op in self.opponents:
             move = random.choice(['Up', 'Down', 'Left', 'Right', 'Stay'])
@@ -103,7 +117,7 @@ class VisualGridHuntGame:
                 self.collision = True
 
     def is_done(self) -> bool:
-        return len(self.food_positions) == 0 or self.steps >= 60 or self.collision
+        return len(self.food_positions) == 0 or self.steps >= 144 or self.collision
 
 
 class GridGameGUI:
@@ -115,6 +129,8 @@ class GridGameGUI:
 
         self.env = VisualGridHuntGame(width=width, height=height, num_food=num_food, num_opponents=num_opponents,
                                       custom_walls=walls)
+
+        self.agent = ModelBasedAgent()
 
         # Dynamically calculate cell size so the total canvas fits nicely within a 600x600 window ceiling
         max_canvas_dim = 600
@@ -167,13 +183,6 @@ class GridGameGUI:
             self.canvas.create_rectangle(x1, y1, x1 + self.cell_size * 0.6, y1 + self.cell_size * 0.6, fill="#990000",
                                          outline="#7a0000")
 
-        for tx, ty in self.env.toxic_traps:
-            offset = self.cell_size * 0.2
-            x1 = tx * self.cell_size + offset
-            y1 = (self.env.height - 1 - ty) * self.cell_size + offset
-            self.canvas.create_rectangle(x1, y1, x1 + self.cell_size * 0.5, y1 + self.cell_size * 0.5, fill="#800080",
-                                    outline="#000000")
-
         ax, ay = self.env.agent_pos
         offset = self.cell_size * 0.15
         x1 = ax * self.cell_size + offset
@@ -181,12 +190,20 @@ class GridGameGUI:
         self.canvas.create_oval(x1, y1, x1 + self.cell_size * 0.7, y1 + self.cell_size * 0.7, fill="#000066",
                                 outline="#1e3a8a")
 
+        for tx, ty in self.env.toxic_traps:
+            offset = self.cell_size * 0.2
+            x1 = tx * self.cell_size + offset
+            y1 = (self.env.height - 1 - ty) * self.cell_size + offset
+            self.canvas.create_rectangle(x1, y1, x1 + self.cell_size * 0.6, y1 + self.cell_size * 0.6, fill="#800080",
+                                         outline="#7a0000")
+
     def run_loop(self):
         self.btn.config(state="disabled")
 
         def step():
             if not self.env.is_done():
-                action = random.choice(['Up', 'Down', 'Left', 'Right'])
+                percept = self.env.get_percept()
+                action = self.agent.sense_and_act(percept)
                 self.env.execute_action(action)
 
                 self.draw_grid()
