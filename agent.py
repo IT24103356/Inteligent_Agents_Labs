@@ -2,6 +2,9 @@
 
 import random
 
+import heapq
+from collections import deque
+
 class GreedyGridAgent:
     """A simple agent that tries to move around systematically to clear the grid."""
 
@@ -108,4 +111,135 @@ class ModelBasedAgent:
             self.x += 1
         self.visited_cells.add((self.x, self.y))
 
+class SearchAgent:
+
+    def __init__(self):
+        self.plan=[]
+        self.active_algo='BFS'
+
+    def sense_and_act(self, percept):
+        if not self.plan:
+            start = tuple(percept['agent_pos'])
+            food = list(percept.get("all_food",[]))
+
+            if food:
+                goal = min(food, key=lambda f: abs(f[0]-start[0]) + abs(f[1]-start[1]))
+                walls = percept['walls']
+                grid_size = percept['grid_size']
+                if self.active_algo == 'BFS':
+                    self.plan = self.bfs_search(start, goal, walls, grid_size)
+                elif self.active_algo == 'DFS':
+                    self.plan = self.dfs_search(start, goal, walls, grid_size)
+                elif self.active_algo == 'UCS':
+                    self.plan = self.ucs_search(start, goal, walls, grid_size)            
+            if not self.plan:
+                return 'Up'
+
+        return self.plan.pop(0)
+
+   
+    def bfs_search(self, start, goal, walls, grid_size):
+        width, height = grid_size
+        walls= set(walls)
+
+        if start == goal:
+            return []
+
+        queue = deque([(start, [])])
+        visited = {start}
+
+        while queue:
+            (x,y), path = queue.popleft()
+
+            for action, (dx, dy) in [
+                ('Up', (0, 1)),
+                ('Down', (0, -1)),
+                ('Left', (-1, 0)),
+                ('Right', (1, 0)),
+            ]:
+                nx, ny = x + dx, y + dy
+                next_pos = (nx, ny)
+
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                if next_pos in walls or next_pos in visited:
+                    continue
+
+                new_path = path + [action]
+                if next_pos == goal:
+                    return new_path
+
+                visited.add(next_pos)
+                queue.append((next_pos, new_path))
+
+        return []
+
+
+
+    def dfs_search(self, start, goal, walls, grid_size):
+        width, height = grid_size
+        walls= set(walls)
+
+        if start == goal:
+            return []
+
+        stack = [(start, [])]
+        visited = {start}
+
+        while stack:
+            (x,y), path = stack.pop()
+
+            for action, (dx, dy) in [
+                ('Up', (0, 1)),
+                ('Down', (0, -1)),
+                ('Left', (-1, 0)),
+                ('Right', (1, 0)),
+            ]:
+                nx, ny = x + dx, y + dy
+                next_pos = (nx, ny)
+
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue 
+                if next_pos in walls or next_pos in visited:
+                    continue
+
+                new_path = path + [action]
+                if next_pos == goal:
+                    return new_path
+
+                visited.add(next_pos)
+                stack.append((next_pos, new_path))
+
+        return []
     
+    def ucs_search(self, start, goal, walls, grid_size):
+        width, height = grid_size
+        walls= set(walls)
+
+        if start == goal:
+            return []
+
+        frontier = [(0, start, [])]
+        visited = {start}
+
+        while frontier:
+            cost, (x,y), path = heapq.heappop(frontier)
+            if (x,y) == goal:           
+                return path
+            for action, (dx, dy) in [
+                ('Up', (0, 1)),
+                ('Down', (0, -1)),
+                ('Left', (-1, 0)),
+                ('Right', (1, 0)),
+            ]:
+                nx, ny = x + dx, y + dy
+                next_pos = (nx, ny)
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                if next_pos in walls or next_pos in visited:
+                    continue
+                new_cost = cost + 1
+                heapq.heappush(frontier, (new_cost, next_pos, path + [action]))
+                visited.add(next_pos)
+
+        return []

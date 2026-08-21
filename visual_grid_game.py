@@ -1,7 +1,7 @@
 # visual_grid_game.py
 import random
 import tkinter as tk
-from agent import SimpleReflexAgent
+from agent import SearchAgent, SimpleReflexAgent
 from agent import ModelBasedAgent
 
 class VisualGridHuntGame:
@@ -70,7 +70,10 @@ class VisualGridHuntGame:
             'collision': self.collision,
             'food_remaining': len(self.food_positions) > 0,
             'opponent_nearby': any(abs(op[0]-ax) + abs(op[1]-ay) <= 1 for op in self.opponents),
-            
+            'grid_size': (self.width, self.height),
+            'walls': self.walls,
+            'all_food': self.food_positions,
+            'agent_pos': list(self.agent_pos),
         }
 
     def execute_action(self, action: str):
@@ -130,7 +133,7 @@ class GridGameGUI:
         self.env = VisualGridHuntGame(width=width, height=height, num_food=num_food, num_opponents=num_opponents,
                                       custom_walls=walls)
 
-        self.agent = ModelBasedAgent()
+        self.agent = SearchAgent()
 
         # Dynamically calculate cell size so the total canvas fits nicely within a 600x600 window ceiling
         max_canvas_dim = 600
@@ -207,6 +210,7 @@ class GridGameGUI:
                 self.env.execute_action(action)
 
                 self.draw_grid()
+              
                 self.label.config(text=f"Score: {self.env.score} | Steps: {self.env.steps} | Action: {action}")
                 self.root.after(250, step)
             else:
@@ -220,5 +224,5 @@ class GridGameGUI:
 if __name__ == "__main__":
     root = tk.Tk()
     # Try a larger grid size like 12x12 with 15 food and 3 opponents!
-    app = GridGameGUI(root, width=12, height=12, num_food=15, num_opponents=2)
+    app = GridGameGUI(root, width=12, height=12, num_food=15, num_opponents=1)
     root.mainloop()
