@@ -73,6 +73,7 @@ class VisualGridHuntGame:
             'grid_size': (self.width, self.height),
             'walls': self.walls,
             'all_food': self.food_positions,
+            'remaining_food': list(self.food_positions),
             'agent_pos': list(self.agent_pos),
         }
 

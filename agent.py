@@ -1,5 +1,6 @@
 # agent.py
 
+import math
 import random
 
 import heapq
@@ -114,24 +115,38 @@ class ModelBasedAgent:
 class SearchAgent:
 
     def __init__(self):
-        self.plan=[]
-        self.active_algo='BFS'
+        self.plan = []
+        self.active_algo = 'AStar'
+
+    def manhattan_distance(self, pos, goal):
+        return abs(pos[0] - goal[0]) + abs(pos[1] - goal[1])
+
+    def euclidean_distance(self, pos, goal):
+        return math.sqrt((pos[0] - goal[0]) ** 2 + (pos[1] - goal[1]) ** 2)
 
     def sense_and_act(self, percept):
         if not self.plan:
             start = tuple(percept['agent_pos'])
-            food = list(percept.get("all_food",[]))
+            # Global food list from the environment (lab may call this remaining_food)
+            food = list(percept.get('remaining_food') or percept.get('all_food', []))
 
             if food:
-                goal = min(food, key=lambda f: abs(f[0]-start[0]) + abs(f[1]-start[1]))
+                goal_pos = min(
+                    food,
+                    key=lambda f: abs(f[0] - start[0]) + abs(f[1] - start[1]),
+                )
                 walls = percept['walls']
                 grid_size = percept['grid_size']
+
                 if self.active_algo == 'BFS':
-                    self.plan = self.bfs_search(start, goal, walls, grid_size)
+                    self.plan = self.bfs_search(start, goal_pos, walls, grid_size)
                 elif self.active_algo == 'DFS':
-                    self.plan = self.dfs_search(start, goal, walls, grid_size)
+                    self.plan = self.dfs_search(start, goal_pos, walls, grid_size)
                 elif self.active_algo == 'UCS':
-                    self.plan = self.ucs_search(start, goal, walls, grid_size)            
+                    self.plan = self.ucs_search(start, goal_pos, walls, grid_size)
+                elif self.active_algo == 'AStar':
+                    self.plan = self.astar_search(start, goal_pos, walls, grid_size)
+
             if not self.plan:
                 return 'Up'
 
@@ -243,3 +258,53 @@ class SearchAgent:
                 visited.add(next_pos)
 
         return []
+
+    def astar_search(self, start_pos, goal_pos, walls, grid_size, heuristic_type='manhattan'):
+        width, height = grid_size
+        walls = set(walls)
+
+        if start_pos == goal_pos:
+            return []
+
+        def h(pos):
+            if heuristic_type == 'euclidean':
+                return self.euclidean_distance(pos, goal_pos)
+            return self.manhattan_distance(pos, goal_pos)
+
+        g0 = 0
+        f0 = g0 + h(start_pos)
+        frontier = [(f0, g0, start_pos, [])]
+        reached_states = set()
+
+        while frontier:
+            f_cost, g_cost, current_pos, path_taken = heapq.heappop(frontier)
+
+            if current_pos == goal_pos:
+                return path_taken
+
+            if current_pos in reached_states:
+                continue
+            reached_states.add(current_pos)
+
+            x, y = current_pos
+            for action, (dx, dy) in [
+                ('Up', (0, 1)),
+                ('Down', (0, -1)),
+                ('Left', (-1, 0)),
+                ('Right', (1, 0)),
+            ]:
+                nx, ny = x + dx, y + dy
+                next_pos = (nx, ny)
+
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                if next_pos in walls or next_pos in reached_states:
+                    continue
+
+                g_new = g_cost + 1
+                h_new = h(next_pos)
+                f_new = g_new + h_new
+                heapq.heappush(frontier, (f_new, g_new, next_pos, path_taken + [action]))
+
+        return []
+
